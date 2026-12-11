@@ -20,14 +20,13 @@ Future<void> createDemo(WidgetTester tester) async {
 }
 
 Future<void> addFood(WidgetTester tester) async {
-  await tester.ensureVisible(find.text('Новая трата'));
-  await tester.tap(find.text('Новая трата'));
+  await tester.tap(find.text('+ Трата'));
   await tester.pumpAndSettle();
   await tester.enterText(find.byKey(const Key('expense-amount')), '1200');
   await tester.enterText(find.byKey(const Key('expense-note')), 'Продукты');
-  await tester
-      .ensureVisible(find.widgetWithText(RadioListTile<String>, 'Иван'));
-  await tester.tap(find.widgetWithText(RadioListTile<String>, 'Иван'));
+  await tester.tap(find.byKey(const Key('payer')));
+  await tester.pumpAndSettle();
+  await tester.tap(find.byKey(const Key('payer-Иван')));
   await tester.pumpAndSettle();
   await tester.ensureVisible(find.text('Сохранить'));
   await tester.tap(find.text('Сохранить'));
@@ -41,7 +40,7 @@ void main() {
 
     expect(find.text('Поровну'), findsOneWidget);
     expect(find.text('Создать группу'), findsOneWidget);
-    expect(find.text('Войти по ссылке'), findsOneWidget);
+    expect(find.text('Войти по коду'), findsOneWidget);
   });
 
   testWidgets('пустое имя не создаёт группу', (tester) async {
@@ -69,19 +68,37 @@ void main() {
     await tester.tap(find.text('Баланс группы'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Вы должны Ивану 400\u00A0₽'), findsOneWidget);
-    expect(find.text('Маша должна Ивану 400\u00A0₽'), findsOneWidget);
+    expect(find.textContaining('Вы должны Ивану 400\u00A0₽'), findsOneWidget);
+    expect(find.textContaining('Маша должна Ивану 400\u00A0₽'), findsWidgets);
     expect(find.textContaining('/ 3 = '), findsOneWidget);
 
-    await tester.ensureVisible(find.text('Отметить расчёт'));
-    await tester.tap(find.text('Отметить расчёт'));
+    await tester.tap(find.text('Вы → Иван'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Я перевёл'));
+    await tester.tap(find.text('Я перевёл(а)'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Да, перевёл(а)'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Вы никому не должны.'), findsOneWidget);
-    expect(find.text('Вы должны Ивану 400\u00A0₽'), findsNothing);
-    expect(find.text('Маша должна Ивану 400\u00A0₽'), findsOneWidget);
+    expect(find.text('Ждём подтверждения Ивана'), findsOneWidget);
+    await tester.tap(find.text('К группе'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Войти под другим именем'));
+    await tester.tap(find.text('Войти под другим именем'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('join-name')), 'Иван');
+    await tester.tap(find.text('Войти'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Аня отметила перевод'), findsOneWidget);
+    await tester.tap(find.text('Деньги пришли'));
+    await tester.pumpAndSettle();
+    expect(find.text('Расчёт с Аней подтверждён'), findsOneWidget);
+    await tester.tap(find.text('К группе'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Баланс группы'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Маша должна Ивану 400\u00A0₽'), findsWidgets);
+    expect(find.textContaining('Аня должна'), findsNothing);
   });
 
   testWidgets('сосед открывает группу по коду под своим именем',
@@ -96,7 +113,7 @@ void main() {
 
     await tester.pageBack();
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Войти по ссылке'));
+    await tester.tap(find.text('Войти по коду'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byKey(const Key('join-code')), code);
     await tester.enterText(find.byKey(const Key('join-name')), 'Маша');
@@ -106,7 +123,7 @@ void main() {
     expect(find.text('Вы вошли как Маша'), findsOneWidget);
     await tester.tap(find.text('Баланс группы'));
     await tester.pumpAndSettle();
-    expect(find.text('Вы должны Ивану 400\u00A0₽'), findsOneWidget);
-    expect(find.text('Аня должна Ивану 400\u00A0₽'), findsOneWidget);
+    expect(find.textContaining('Вы должны Ивану 400\u00A0₽'), findsOneWidget);
+    expect(find.textContaining('Аня должна Ивану 400\u00A0₽'), findsWidgets);
   });
 }

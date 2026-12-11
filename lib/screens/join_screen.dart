@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../src/model.dart';
+import '../src/widgets.dart';
 
 class JoinScreen extends StatefulWidget {
   const JoinScreen({super.key, this.initialCode});
@@ -42,32 +43,40 @@ class _JoinScreenState extends State<JoinScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: const Text('Вход по ссылке')),
-      body: ListView(
-        padding: const EdgeInsets.all(24),
+    return PorovnuScaffold(
+      showBack: true,
+      title: 'Вход по коду',
+      bottom: [
+        FilledButton(onPressed: _submit, child: const Text('Войти')),
+      ],
+      body: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const Text('Аккаунт не нужен. Достаточно кода группы и имени.'),
-          const SizedBox(height: 16),
+          const FieldLabel('Код группы'),
           TextField(
             key: const Key('join-code'),
             controller: _code,
-            decoration: const InputDecoration(labelText: 'Код или ссылка'),
+            textCapitalization: TextCapitalization.characters,
+            decoration: porovnuInput(hint: 'Код'),
           ),
           const SizedBox(height: 16),
+          const FieldLabel('Ваше имя'),
           TextField(
             key: const Key('join-name'),
             controller: _name,
             textCapitalization: TextCapitalization.words,
-            decoration: const InputDecoration(labelText: 'Ваше имя'),
+            decoration: porovnuInput(hint: 'Маша'),
+          ),
+          const SizedBox(height: 8),
+          const Text(
+            'Аккаунт не нужен. Достаточно кода группы и имени.',
+            style: TextStyle(color: muted, height: 1.35),
           ),
           if (_error != null) ...[
             const SizedBox(height: 12),
-            Text(_error!,
-                style: TextStyle(color: Theme.of(context).colorScheme.error)),
+            Text(_error!, style: const TextStyle(color: debtRed)),
           ],
-          const SizedBox(height: 24),
-          FilledButton(onPressed: _submit, child: const Text('Войти')),
         ],
       ),
     );

@@ -113,17 +113,71 @@ class AppModel extends ChangeNotifier {
     return '';
   }
 
-  Future<void> settle(String groupId, Debt debt) async {
+  Future<String> markTransfer(String groupId, Debt debt) async {
     final group = snapshot.find(groupId);
-    if (group == null || debt.amount <= 0) return;
+    if (group == null || debt.amount <= 0) return '';
+    final already = group.settlements.any(
+      (item) =>
+          item.isPending &&
+          item.fromId == debt.fromId &&
+          item.toId == debt.toId,
+    );
+    if (already) {
+      return group.settlements
+          .firstWhere(
+            (item) =>
+                item.isPending &&
+                item.fromId == debt.fromId &&
+                item.toId == debt.toId,
+          )
+          .id;
+    }
+    final id = nextId('s');
     group.settlements.add(
       Settlement(
-        id: nextId('s'),
+        id: id,
         fromId: debt.fromId,
         toId: debt.toId,
         amount: debt.amount,
+        status: 'pending',
       ),
     );
+    await _persist();
+    return id;
+  }
+
+  Future<void> confirmTransfer(String groupId, String settlementId) async {
+    final group = snapshot.find(groupId);
+    if (group == null) return;
+    final index =
+        group.settlements.indexWhere((item) => item.id == settlementId);
+    if (index < 0) return;
+    final old = group.settlements[index];
+    group.settlements[index] = Settlement(
+      id: old.id,
+      fromId: old.fromId,
+      toId: old.toId,
+      amount: old.amount,
+      status: 'confirmed',
+    );
+    await _persist();
+  }
+
+  Future<void> rejectTransfer(String groupId, String settlementId) async {
+    final group = snapshot.find(groupId);
+    if (group == null) return;
+    group.settlements.removeWhere((item) => item.id == settlementId);
+    await _persist();
+  }
+
+  Future<void> setPhone(String groupId, String memberId, String phone) async {
+    final group = snapshot.find(groupId);
+    final member = group?.member(memberId);
+    if (group == null || member == null) return;
+    final index = group.members.indexWhere((item) => item.id == memberId);
+    if (index < 0) return;
+    group.members[index] =
+        Member(id: member.id, name: member.name, phone: phone.trim());
     await _persist();
   }
 }

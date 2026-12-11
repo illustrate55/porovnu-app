@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../src/model.dart';
+import '../src/widgets.dart';
 import 'group_screen.dart';
 
 class CreateGroupScreen extends StatefulWidget {
@@ -42,52 +43,55 @@ class _CreateGroupScreenState extends State<CreateGroupScreen> {
     );
     if (!mounted) return;
     await Navigator.of(context).pushAndRemoveUntil(
-      MaterialPageRoute<void>(builder: (_) => GroupScreen(groupId: group.id)),
+      openGroup(group.id, GroupScreen(groupId: group.id)),
       (route) => route.isFirst,
     );
   }
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: const Text('Новая группа')),
-      body: ListView(
-        padding: const EdgeInsets.all(24),
+    return PorovnuScaffold(
+      showBack: true,
+      title: 'Новая группа',
+      bottom: [
+        FilledButton(onPressed: _submit, child: const Text('Создать')),
+      ],
+      body: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          const FieldLabel('Название группы'),
           TextField(
             key: const Key('group-title'),
             controller: _title,
             textCapitalization: TextCapitalization.sentences,
-            decoration: const InputDecoration(
-              labelText: 'Название',
-              hintText: 'Квартира 12',
-            ),
+            decoration: porovnuInput(hint: 'Квартира 12'),
           ),
           const SizedBox(height: 16),
+          const FieldLabel('Ваше имя'),
           TextField(
             key: const Key('your-name'),
             controller: _name,
             textCapitalization: TextCapitalization.words,
-            decoration: const InputDecoration(labelText: 'Ваше имя'),
+            decoration: porovnuInput(hint: 'Аня'),
           ),
           const SizedBox(height: 16),
+          const FieldLabel('Соседи через запятую'),
           TextField(
             key: const Key('neighbors'),
             controller: _neighbors,
             textCapitalization: TextCapitalization.words,
-            decoration: const InputDecoration(
-              labelText: 'Соседи',
-              hintText: 'Иван, Маша',
-              helperText: 'Имена через запятую. Аккаунт никому не нужен.',
-            ),
+            decoration: porovnuInput(hint: 'Иван, Маша'),
+          ),
+          const SizedBox(height: 8),
+          const Text(
+            'Соседи потом входят по коду и указывают только своё имя.',
+            style: TextStyle(color: muted, height: 1.35),
           ),
           if (_error != null) ...[
             const SizedBox(height: 12),
-            Text(_error!,
-                style: TextStyle(color: Theme.of(context).colorScheme.error)),
+            Text(_error!, style: const TextStyle(color: debtRed)),
           ],
-          const SizedBox(height: 24),
-          FilledButton(onPressed: _submit, child: const Text('Создать')),
         ],
       ),
     );

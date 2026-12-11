@@ -2,15 +2,20 @@ import 'dart:convert';
 import 'dart:math';
 
 class Member {
-  const Member({required this.id, required this.name});
+  const Member({required this.id, required this.name, this.phone = ''});
 
   final String id;
   final String name;
+  final String phone;
 
-  Map<String, Object> toJson() => {'id': id, 'name': name};
+  Map<String, Object> toJson() => {'id': id, 'name': name, 'phone': phone};
 
   factory Member.fromJson(Map<String, dynamic> json) {
-    return Member(id: json['id'] as String, name: json['name'] as String);
+    return Member(
+      id: json['id'] as String,
+      name: json['name'] as String,
+      phone: json['phone'] as String? ?? '',
+    );
   }
 }
 
@@ -55,6 +60,7 @@ class Settlement {
     required this.fromId,
     required this.toId,
     required this.amount,
+    this.status = 'confirmed',
   });
 
   final String id;
@@ -62,11 +68,17 @@ class Settlement {
   final String toId;
   final int amount;
 
+  /// `pending` ждёт подтверждения получателя, `confirmed` уже учтён в балансе.
+  final String status;
+
+  bool get isPending => status == 'pending';
+
   Map<String, Object> toJson() => {
         'id': id,
         'fromId': fromId,
         'toId': toId,
         'amount': amount,
+        'status': status,
       };
 
   factory Settlement.fromJson(Map<String, dynamic> json) {
@@ -75,6 +87,7 @@ class Settlement {
       fromId: json['fromId'] as String,
       toId: json['toId'] as String,
       amount: (json['amount'] as num).toInt(),
+      status: json['status'] as String? ?? 'confirmed',
     );
   }
 }
@@ -227,6 +240,7 @@ List<Debt> debtsOf(Group group) {
   }
 
   for (final settlement in group.settlements) {
+    if (settlement.status != 'confirmed') continue;
     final bucket = acc['${settlement.fromId}\u0000${settlement.toId}'];
     if (bucket == null) continue;
     bucket.amount = bucket.amount > settlement.amount
@@ -501,12 +515,68 @@ const _male = {
   'федор',
 };
 
+String personDative(String name) => _dative[_norm(name)] ?? name;
+
+String groupDebtCaption(Group group, String? youId, List<Debt> debts) {
+  final parts = <String>[];
+  for (final debt in debts) {
+    final money = formatRub(debt.amount);
+    if (debt.fromId == youId) {
+      parts.add('Вам $money');
+    } else {
+      parts.add('${personDative(group.nameOf(debt.fromId))} $money');
+    }
+  }
+  return parts.join(' · ');
+}
+
 String yourDebtLine(String creditor, int amount) {
   final money = formatRub(amount);
   final dative = _dative[_norm(creditor)];
   if (dative != null) return 'Вы должны $dative $money';
   return 'Вы должны $money · $creditor';
 }
+
+String settlementTitle(String creditor) {
+  final form = _instrumental[_norm(creditor)];
+  if (form != null) return 'Расчёт с $form';
+  return 'Расчёт: $creditor';
+}
+
+String waitingTitle(String creditor) {
+  final form = _genitive[_norm(creditor)];
+  if (form != null) return 'Ждём подтверждения $form';
+  return 'Ждём подтверждения: $creditor';
+}
+
+String confirmedTitle(String person) {
+  final form = _instrumental[_norm(person)];
+  if (form != null) return 'Расчёт с $form подтверждён';
+  return 'Расчёт подтверждён: $person';
+}
+
+String markedTransfer(String name) {
+  final key = _norm(name);
+  if (_female.contains(key)) return '$name отметила перевод';
+  if (_male.contains(key)) return '$name отметил перевод';
+  return '$name отметил(а) перевод';
+}
+
+const _instrumental = {
+  'аня': 'Аней',
+  'иван': 'Иваном',
+  'маша': 'Машей',
+  'катя': 'Катей',
+  'дима': 'Димой',
+};
+
+const _genitive = {
+  'аня': 'Ани',
+  'иван': 'Ивана',
+  'маша': 'Маши',
+  'катя': 'Кати',
+  'дима': 'Димы',
+};
 
 String otherDebtLine(String debtor, String creditor, int amount) {
   final money = formatRub(amount);

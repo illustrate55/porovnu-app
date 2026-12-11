@@ -2,6 +2,9 @@ import 'package:flutter/material.dart';
 
 import '../src/data.dart';
 import '../src/model.dart';
+import '../src/widgets.dart';
+import 'settle_screen.dart';
+import 'status_screen.dart';
 
 class BalanceScreen extends StatelessWidget {
   const BalanceScreen({super.key, required this.groupId});
@@ -13,90 +16,152 @@ class BalanceScreen extends StatelessWidget {
     final model = AppScope.of(context);
     final group = model.group(groupId);
     if (group == null) {
-      return Scaffold(
-        appBar: AppBar(title: const Text('Баланс группы')),
-        body: const Center(child: Text('Группа не найдена.')),
-      );
+      return const Scaffold(body: Center(child: Text('Группа не найдена.')));
     }
     final youId = model.youId(group.id);
     final debts = debtsOf(group);
     final yours = [
       for (final debt in debts)
-        if (debt.fromId == youId) debt
+        if (debt.fromId == youId) debt,
     ];
     final others = [
       for (final debt in debts)
-        if (debt.fromId != youId) debt
+        if (debt.fromId != youId) debt,
     ];
 
-    return Scaffold(
-      appBar: AppBar(title: const Text('Баланс группы')),
-      body: ListView(
-        padding: const EdgeInsets.all(24),
+    return PorovnuScaffold(
+      showBack: true,
+      title: 'Баланс группы',
+      bottom: [
+        FilledButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('К группе'),
+        ),
+      ],
+      body: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(group.title, style: Theme.of(context).textTheme.titleLarge),
-          const SizedBox(height: 16),
-          Text('Ваш долг', style: Theme.of(context).textTheme.titleMedium),
-          const SizedBox(height: 8),
-          if (yours.isEmpty)
-            const Text('Вы никому не должны.')
-          else
-            for (final debt in yours) ...[
-              Text(
-                yourDebtLine(group.nameOf(debt.toId), debt.amount),
-                style: Theme.of(context).textTheme.titleMedium,
+          if (debts.isEmpty)
+            const Text('Долгов нет.', style: TextStyle(color: muted))
+          else ...[
+            for (final debt in yours)
+              _Row(
+                title: 'Вы → ${group.nameOf(debt.toId)}',
+                subtitle: [
+                  yourDebtLine(group.nameOf(debt.toId), debt.amount),
+                  ...debt.notes,
+                ].join('\n'),
+                amount: debt.amount,
+                color: debtRed,
+                onTap: () => _openYours(context, group, debt),
               ),
-              for (final note in debt.notes)
-                Padding(
-                  padding: const EdgeInsets.only(top: 4),
-                  child: Text(note),
-                ),
-              const SizedBox(height: 8),
-              FilledButton(
-                onPressed: () => _confirm(context, model, group.id, debt),
-                child: const Text('Отметить расчёт'),
-              ),
-              const SizedBox(height: 12),
-            ],
-          const SizedBox(height: 8),
-          Text('Долги других участников',
-              style: Theme.of(context).textTheme.titleMedium),
-          const SizedBox(height: 8),
-          if (others.isEmpty)
-            const Text('Таких долгов сейчас нет.')
-          else
             for (final debt in others)
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                title: Text(otherDebtLine(group.nameOf(debt.fromId),
-                    group.nameOf(debt.toId), debt.amount)),
-                subtitle: const Text('Долг другого участника'),
+              _Row(
+                title:
+                    '${group.nameOf(debt.fromId)} → ${group.nameOf(debt.toId)}',
+                subtitle:
+                    '${otherDebtLine(group.nameOf(debt.fromId), group.nameOf(debt.toId), debt.amount)}\nДолг другого участника',
+                amount: debt.amount,
+                color: muted,
               ),
+          ],
         ],
       ),
     );
   }
 
-  Future<void> _confirm(
-      BuildContext context, AppModel model, String groupId, Debt debt) async {
-    final accepted = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Отметить расчёт?'),
-        content: Text(
-          'Деньги переводятся в приложении банка. Здесь фиксируется только факт расчёта на ${formatRub(debt.amount)}.',
+  void _openYours(BuildContext context, Group group, Debt debt) {
+    final pending = group.settlements.where(
+      (item) =>
+          item.isPending &&
+          item.fromId == debt.fromId &&
+          item.toId == debt.toId,
+    );
+    if (pending.isNotEmpty) {
+      Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => StatusScreen(
+            title: waitingTitle(group.nameOf(debt.toId)),
+            message:
+                'Деньги переводятся в приложении банка. Долг закроется после подтверждения.',
+            icon: Icons.schedule,
+            color: teal,
+          ),
         ),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.of(context).pop(false),
-              child: const Text('Отмена')),
-          FilledButton(
-              onPressed: () => Navigator.of(context).pop(true),
-              child: const Text('Я перевёл')),
-        ],
+      );
+      return;
+    }
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => SettleScreen(
+          groupId: group.id,
+          fromId: debt.fromId,
+          toId: debt.toId,
+          amount: debt.amount,
+          notes: debt.notes,
+        ),
       ),
     );
-    if (accepted != true) return;
-    await model.settle(groupId, debt);
+  }
+}
+
+class _Row extends StatelessWidget {
+  const _Row({
+    required this.title,
+    required this.subtitle,
+    required this.amount,
+    required this.color,
+    this.onTap,
+  });
+
+  final String title;
+  final String subtitle;
+  final int amount;
+  final Color color;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 14),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    style: const TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w600,
+                      color: ink,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    subtitle,
+                    style: const TextStyle(color: muted, height: 1.3),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 12),
+            Text(
+              formatRub(amount),
+              style: TextStyle(
+                color: color,
+                fontWeight: FontWeight.w700,
+                fontSize: 16,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 }
