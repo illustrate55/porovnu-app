@@ -214,6 +214,14 @@ class GroupScreen extends StatelessWidget {
                     ),
                   ),
                   RoleChip(you: member.id == youId),
+                  if (member.id != youId)
+                    IconButton(
+                      key: Key('remove-${member.name}'),
+                      tooltip: 'Удалить',
+                      onPressed: () =>
+                          _removeMember(context, model, group, member),
+                      icon: const Icon(Icons.close, color: muted, size: 20),
+                    ),
                 ],
               ),
             ),
@@ -248,6 +256,58 @@ class GroupScreen extends StatelessWidget {
         ],
       ),
     );
+  }
+
+  Future<void> _removeMember(
+    BuildContext context,
+    AppModel model,
+    Group group,
+    Member member,
+  ) async {
+    final accepted = await showDialog<bool>(
+      context: context,
+      builder: (context) {
+        return Dialog(
+          backgroundColor: Colors.white,
+          insetPadding: const EdgeInsets.symmetric(horizontal: 28),
+          shape:
+              RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 28, 20, 12),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  'Удалить ${member.name}?',
+                  style: const TextStyle(
+                    fontSize: 20,
+                    fontWeight: FontWeight.w700,
+                    color: ink,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                const Text(
+                  'Долги этого человека и его участие в тратах исчезнут.',
+                  style: TextStyle(color: muted, height: 1.35),
+                ),
+                const SizedBox(height: 20),
+                FilledButton(
+                  onPressed: () => Navigator.pop(context, true),
+                  child: const Text('Удалить'),
+                ),
+                TextButton(
+                  onPressed: () => Navigator.pop(context, false),
+                  child: const Text('Отмена'),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+    if (accepted != true || !context.mounted) return;
+    await model.removeMember(group.id, member.id);
   }
 
   Future<void> _confirm(

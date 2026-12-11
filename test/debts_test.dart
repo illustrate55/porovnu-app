@@ -1,5 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:porovnu/src/data.dart';
+import 'package:porovnu/src/model.dart';
+import 'package:porovnu/src/repository.dart';
 
 Group demo() {
   return Group(
@@ -125,5 +127,34 @@ void main() {
     expect(restored.find('abc123')?.title, group.title);
     expect(restored.you['ABC123'], raw.you['ABC123']);
     expect(Snapshot.decode('не json').groups, isEmpty);
+  });
+
+  test('удаление соседа убирает его из группы и из деления', () async {
+    final model = await AppModel.open(MemoryRepository());
+    final group = await model.createGroup(
+      title: 'Квартира 12',
+      yourName: 'Аня',
+      neighborsRaw: 'Иван, Маша',
+    );
+    final ivan = group.members.firstWhere((member) => member.name == 'Иван');
+    final masha = group.members.firstWhere((member) => member.name == 'Маша');
+    final anya = group.members.firstWhere((member) => member.name == 'Аня');
+    await model.addExpense(
+      groupId: group.id,
+      amountRaw: '1200',
+      note: 'Продукты',
+      payerId: ivan.id,
+      memberIds: group.members.map((member) => member.id).toSet(),
+    );
+
+    expect(await model.removeMember(group.id, anya.id), 'Себя удалить нельзя.');
+    expect(model.group(group.id)!.members, hasLength(3));
+
+    expect(await model.removeMember(group.id, masha.id), isEmpty);
+    final left = model.group(group.id)!;
+    expect(left.members.map((member) => member.name), ['Аня', 'Иван']);
+    expect(debtsOf(left).single.amount, 600);
+    expect(debtsOf(left).single.fromId, anya.id);
+    expect(debtsOf(left).single.toId, ivan.id);
   });
 }

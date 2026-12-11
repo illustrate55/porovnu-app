@@ -170,6 +170,46 @@ class AppModel extends ChangeNotifier {
     await _persist();
   }
 
+  /// Пустая строка — участник удалён. Себя удалить нельзя.
+  Future<String> removeMember(String groupId, String memberId) async {
+    final group = snapshot.find(groupId);
+    if (group == null) return 'Группа не найдена.';
+    if (snapshot.you[group.id] == memberId) {
+      return 'Себя удалить нельзя.';
+    }
+    if (group.member(memberId) == null) return 'Участник не найден.';
+    if (group.members.length <= 1) {
+      return 'В группе должен остаться хотя бы один человек.';
+    }
+    group.members.removeWhere((item) => item.id == memberId);
+    group.settlements.removeWhere(
+      (item) => item.fromId == memberId || item.toId == memberId,
+    );
+    final kept = <Expense>[];
+    for (final expense in group.expenses) {
+      if (expense.payerId == memberId) continue;
+      final ids = [
+        for (final id in expense.memberIds)
+          if (id != memberId) id,
+      ];
+      if (!splitMakesSense(ids, expense.payerId)) continue;
+      kept.add(
+        Expense(
+          id: expense.id,
+          amount: expense.amount,
+          note: expense.note,
+          payerId: expense.payerId,
+          memberIds: ids,
+        ),
+      );
+    }
+    group.expenses
+      ..clear()
+      ..addAll(kept);
+    await _persist();
+    return '';
+  }
+
   Future<void> setPhone(String groupId, String memberId, String phone) async {
     final group = snapshot.find(groupId);
     final member = group?.member(memberId);
