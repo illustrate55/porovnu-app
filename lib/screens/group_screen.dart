@@ -163,13 +163,7 @@ class GroupScreen extends StatelessWidget {
               style: const TextStyle(color: muted, fontSize: 15),
             ),
             const SizedBox(height: 28),
-            for (final expense in group.expenses.reversed)
-              _ExpenseCard(
-                title:
-                    expense.note.trim().isEmpty ? 'Трата' : expense.note.trim(),
-                subtitle: '${group.nameOf(expense.payerId)} · сегодня',
-                amount: formatRub(expense.amount),
-              ),
+            _ExpenseCategories(group: group),
           ],
           for (final item in outgoing)
             Padding(
@@ -429,48 +423,167 @@ class _OwnPhoneState extends State<_OwnPhone> {
   }
 }
 
-class _ExpenseCard extends StatelessWidget {
-  const _ExpenseCard({
-    required this.title,
-    required this.subtitle,
-    required this.amount,
-  });
+class _ExpenseCategory {
+  _ExpenseCategory({required this.title, required this.expenses});
 
   final String title;
-  final String subtitle;
-  final String amount;
+  final List<Expense> expenses;
+
+  int get total => expenses.fold(0, (sum, expense) => sum + expense.amount);
+}
+
+List<_ExpenseCategory> _categoriesOf(Group group) {
+  final order = <String>[];
+  final buckets = <String, List<Expense>>{};
+  final titles = <String, String>{};
+  for (final expense in group.expenses.reversed) {
+    final raw = expense.note.trim();
+    final title = raw.isEmpty ? 'Трата' : raw;
+    final key = title.toLowerCase();
+    buckets.putIfAbsent(key, () {
+      order.add(key);
+      titles[key] = title;
+      return <Expense>[];
+    }).add(expense);
+  }
+  return [
+    for (final key in order)
+      _ExpenseCategory(title: titles[key]!, expenses: buckets[key]!),
+  ];
+}
+
+String _expenseCount(int count) {
+  final mod10 = count % 10;
+  final mod100 = count % 100;
+  final word = mod10 == 1 && mod100 != 11
+      ? 'трата'
+      : mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)
+          ? 'траты'
+          : 'трат';
+  return '$count $word';
+}
+
+class _ExpenseCategories extends StatefulWidget {
+  const _ExpenseCategories({required this.group});
+
+  final Group group;
+
+  @override
+  State<_ExpenseCategories> createState() => _ExpenseCategoriesState();
+}
+
+class _ExpenseCategoriesState extends State<_ExpenseCategories> {
+  final _open = <String>{};
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      margin: const EdgeInsets.only(top: 8),
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-      decoration: BoxDecoration(
+    final group = widget.group;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (final category in _categoriesOf(group))
+          _CategoryCard(
+            category: category,
+            open: _open.contains(category.title.toLowerCase()),
+            payerName: (id) => group.nameOf(id),
+            onTap: () {
+              final key = category.title.toLowerCase();
+              setState(() {
+                if (!_open.add(key)) _open.remove(key);
+              });
+            },
+          ),
+      ],
+    );
+  }
+}
+
+class _CategoryCard extends StatelessWidget {
+  const _CategoryCard({
+    required this.category,
+    required this.open,
+    required this.payerName,
+    required this.onTap,
+  });
+
+  final _ExpenseCategory category;
+  final bool open;
+  final String Function(String id) payerName;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(top: 8),
+      child: Material(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: line),
-      ),
-      child: Row(
-        children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  title,
-                  style: const TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w700,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(16),
+          side: const BorderSide(color: line),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            InkWell(
+              key: Key('category-${category.title}'),
+              onTap: onTap,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            category.title,
+                            style: const TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            _expenseCount(category.expenses.length),
+                            style: const TextStyle(color: muted, fontSize: 13),
+                          ),
+                        ],
+                      ),
+                    ),
+                    Text(
+                      formatRub(category.total),
+                      style: const TextStyle(fontWeight: FontWeight.w700),
+                    ),
+                    Icon(
+                      open ? Icons.expand_less : Icons.expand_more,
+                      color: muted,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            if (open)
+              for (final expense in category.expenses)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          '${payerName(expense.payerId)} · сегодня',
+                          style: const TextStyle(color: muted, fontSize: 13),
+                        ),
+                      ),
+                      Text(
+                        formatRub(expense.amount),
+                        style: const TextStyle(fontWeight: FontWeight.w600),
+                      ),
+                    ],
                   ),
                 ),
-                const SizedBox(height: 2),
-                Text(subtitle,
-                    style: const TextStyle(color: muted, fontSize: 13)),
-              ],
-            ),
-          ),
-          Text(amount, style: const TextStyle(fontWeight: FontWeight.w700)),
-        ],
+          ],
+        ),
       ),
     );
   }
