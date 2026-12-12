@@ -3,20 +3,12 @@ import 'package:flutter/material.dart';
 
 import 'screens/start_screen.dart';
 import 'src/model.dart';
-import 'src/repository.dart';
+import 'src/platform_repository.dart';
 import 'src/widgets.dart';
-
-Future<Repository> _openRepository() async {
-  try {
-    return await PrefsRepository.open();
-  } catch (_) {
-    return MemoryRepository();
-  }
-}
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  final model = await AppModel.open(await _openRepository());
+  final model = await AppModel.open(await openRepository());
   runApp(PorovnuApp(model: model));
 }
 

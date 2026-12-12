@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:porovnu/src/data.dart';
 import 'package:porovnu/src/model.dart';
@@ -94,6 +96,39 @@ void main() {
     expect(debts.single.fromId, 'i');
     expect(debts.single.toId, 'a');
     expect(debts.single.amount, 100);
+    expect(debts.single.notes, ['Хлеб: к переводу 100\u00A0₽.']);
+  });
+
+  test('в пояснении остаётся трата, по которой ещё нужно перевести', () {
+    final group = demo()
+      ..expenses.add(const Expense(
+          id: 'e1',
+          amount: 800,
+          note: 'Продукты',
+          payerId: 'i',
+          memberIds: ['a', 'i']))
+      ..expenses.add(const Expense(
+          id: 'e2',
+          amount: 400,
+          note: 'Кафе',
+          payerId: 'i',
+          memberIds: ['a', 'i']))
+      ..expenses.add(const Expense(
+          id: 'e3',
+          amount: 800,
+          note: 'Такси',
+          payerId: 'a',
+          memberIds: ['a', 'i']));
+
+    final debts = debtsOf(group);
+
+    expect(debts.single.fromId, 'a');
+    expect(debts.single.toId, 'i');
+    expect(debts.single.amount, 200);
+    expect(
+      debts.single.notes.single,
+      'Кафе: 400\u00A0₽ / 2 = 200\u00A0₽, по 200\u00A0₽ с каждого.',
+    );
   });
 
   test('остаток от деления в 1 ₽ получает первый участник', () {
@@ -127,6 +162,13 @@ void main() {
     expect(restored.find('abc123')?.title, group.title);
     expect(restored.you['ABC123'], raw.you['ABC123']);
     expect(Snapshot.decode('не json').groups, isEmpty);
+
+    final stored = jsonEncode(raw.toJson());
+    final fromLegacy = readStored(null, jsonEncode(stored));
+    expect(fromLegacy.find('abc123')?.title, 'Квартира 12');
+    expect(fromLegacy.you['ABC123'], 'a');
+    expect(readStored(stored).groups, hasLength(1));
+    expect(readStored(null, 'не json').groups, isEmpty);
   });
 
   test('удаление соседа убирает его из группы и из деления', () async {

@@ -17,51 +17,91 @@ class StartScreen extends StatelessWidget {
       backgroundColor: page,
       body: SafeArea(
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(24, 24, 24, 24),
+          padding: const EdgeInsets.fromLTRB(24, 16, 24, 16),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const Spacer(flex: 2),
               const Center(child: PorovnuLogo()),
-              const SizedBox(height: 20),
+              const SizedBox(height: 12),
               const Text(
                 'Поровну',
                 textAlign: TextAlign.center,
                 style: TextStyle(
-                  fontSize: 34,
+                  fontSize: 32,
                   fontWeight: FontWeight.w700,
                   color: ink,
                 ),
               ),
-              const SizedBox(height: 8),
+              const SizedBox(height: 6),
               const Text(
                 'Общие траты соседей без регистрации',
                 textAlign: TextAlign.center,
                 style: TextStyle(color: muted, fontSize: 15),
               ),
-              if (groups.isNotEmpty) ...[
-                const SizedBox(height: 28),
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: Text(
-                    'Группы на этом устройстве',
-                    style: Theme.of(context).textTheme.titleSmall,
-                  ),
+              const SizedBox(height: 24),
+              const Text(
+                'Комнаты',
+                style: TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w600,
+                  color: ink,
                 ),
-                for (final group in groups)
-                  ListTile(
-                    contentPadding: EdgeInsets.zero,
-                    title: Text(group.title),
-                    subtitle: Text(_subtitle(model, group.id)),
-                    trailing: const Icon(Icons.chevron_right, color: muted),
-                    onTap: () {
-                      Navigator.of(context).push(
-                        openGroup(group.id, GroupScreen(groupId: group.id)),
-                      );
-                    },
-                  ),
-              ],
-              const Spacer(flex: 3),
+              ),
+              const SizedBox(height: 8),
+              Expanded(
+                child: groups.isEmpty
+                    ? const Align(
+                        alignment: Alignment.topLeft,
+                        child: Text(
+                          'Пока нет комнат',
+                          style: TextStyle(color: muted, height: 1.35),
+                        ),
+                      )
+                    : ListView(
+                        padding: EdgeInsets.zero,
+                        children: [
+                          for (final group in groups.reversed)
+                            Padding(
+                              padding: const EdgeInsets.only(bottom: 8),
+                              child: Material(
+                                color: Colors.white,
+                                borderRadius: BorderRadius.circular(14),
+                                child: ListTile(
+                                  key: Key('room-${group.id}'),
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(14),
+                                    side: const BorderSide(color: line),
+                                  ),
+                                  title: Text(
+                                    group.title,
+                                    style: const TextStyle(
+                                      fontWeight: FontWeight.w600,
+                                      color: ink,
+                                    ),
+                                  ),
+                                  subtitle: Text(
+                                    _subtitle(model, group.id),
+                                    style: const TextStyle(color: muted),
+                                  ),
+                                  trailing: const Icon(
+                                    Icons.chevron_right,
+                                    color: muted,
+                                  ),
+                                  onTap: () {
+                                    Navigator.of(context).push(
+                                      openGroup(
+                                        group.id,
+                                        GroupScreen(groupId: group.id),
+                                      ),
+                                    );
+                                  },
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
+              ),
+              const SizedBox(height: 16),
               FilledButton(
                 onPressed: () {
                   Navigator.of(context).push(
@@ -70,7 +110,7 @@ class StartScreen extends StatelessWidget {
                     ),
                   );
                 },
-                child: const Text('Создать группу'),
+                child: const Text('Создать комнату'),
               ),
               const SizedBox(height: 12),
               OutlinedButton(

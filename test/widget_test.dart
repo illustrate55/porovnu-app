@@ -1,6 +1,9 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:porovnu/main.dart';
+import 'package:porovnu/src/data.dart';
 import 'package:porovnu/src/model.dart';
 import 'package:porovnu/src/repository.dart';
 
@@ -10,7 +13,7 @@ Future<void> pumpApp(WidgetTester tester) async {
 }
 
 Future<void> createDemo(WidgetTester tester) async {
-  await tester.tap(find.text('Создать группу'));
+  await tester.tap(find.text('Создать комнату'));
   await tester.pumpAndSettle();
   await tester.enterText(find.byKey(const Key('group-title')), 'Квартира 12');
   await tester.enterText(find.byKey(const Key('your-name')), 'Аня');
@@ -39,13 +42,46 @@ void main() {
     await pumpApp(tester);
 
     expect(find.text('Поровну'), findsOneWidget);
-    expect(find.text('Создать группу'), findsOneWidget);
+    expect(find.text('Создать комнату'), findsOneWidget);
     expect(find.text('Войти по коду'), findsOneWidget);
+    expect(find.text('Комнаты'), findsOneWidget);
+    expect(find.text('Пока нет комнат'), findsOneWidget);
+  });
+
+  testWidgets('комната остаётся в списке после повторного открытия',
+      (tester) async {
+    final repo = MemoryRepository();
+    final model = await AppModel.open(repo);
+    await tester.pumpWidget(PorovnuApp(model: model));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Создать комнату'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('group-title')), 'Квартира 12');
+    await tester.enterText(find.byKey(const Key('your-name')), 'Аня');
+    await tester.enterText(find.byKey(const Key('neighbors')), 'Иван, Маша');
+    await tester.tap(find.text('Создать'));
+    await tester.pumpAndSettle();
+
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(find.text('Квартира 12'), findsOneWidget);
+    expect(find.textContaining('Вы: Аня'), findsOneWidget);
+
+    final again = await AppModel.open(
+      MemoryRepository(Snapshot.decode(jsonEncode(repo.snapshot.toJson()))),
+    );
+    await tester.pumpWidget(PorovnuApp(model: again));
+    await tester.pumpAndSettle();
+    expect(find.text('Квартира 12'), findsOneWidget);
+    expect(find.text('Создать комнату'), findsOneWidget);
+    expect(find.text('Войти по коду'), findsOneWidget);
+    expect(find.text('Пока нет комнат'), findsNothing);
   });
 
   testWidgets('пустое имя не создаёт группу', (tester) async {
     await pumpApp(tester);
-    await tester.tap(find.text('Создать группу'));
+    await tester.tap(find.text('Создать комнату'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Создать'));
     await tester.pumpAndSettle();

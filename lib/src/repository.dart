@@ -24,6 +24,21 @@ class MemoryRepository implements Repository {
   }
 }
 
+/// `raw` — снимок как JSON. `legacyRaw` — строка из shared_preferences,
+/// где JSON ещё раз обёрнут в JSON-строку.
+Snapshot readStored(String? raw, [String? legacyRaw]) {
+  if (raw != null) return Snapshot.decode(raw);
+  if (legacyRaw == null || legacyRaw.trim().isEmpty) return Snapshot.empty();
+  try {
+    final decoded = jsonDecode(legacyRaw);
+    if (decoded is String) return Snapshot.decode(decoded);
+    if (decoded is Map) {
+      return Snapshot.fromJson(decoded.cast<String, dynamic>());
+    }
+  } catch (_) {}
+  return Snapshot.empty();
+}
+
 class PrefsRepository implements Repository {
   PrefsRepository(this._prefs);
 

@@ -207,19 +207,63 @@ class Debt {
   final List<String> notes;
 }
 
+class _Piece {
+  _Piece({
+    required this.amount,
+    required this.fullAmount,
+    required this.title,
+    required this.fullNote,
+  });
+
+  int amount;
+  final int fullAmount;
+  final String title;
+  final String fullNote;
+
+  String get note => amount == fullAmount
+      ? fullNote
+      : '$title: к переводу ${formatRub(amount)}.';
+}
+
 class _Acc {
   int amount = 0;
-  final List<String> notes = [];
+  final List<_Piece> pieces = [];
+
+  /// Списывает уже закрытую часть, начиная со старых трат.
+  void consume(int value) {
+    if (value <= 0) return;
+    var left = value;
+    for (final piece in pieces) {
+      if (left <= 0) break;
+      final take = left < piece.amount ? left : piece.amount;
+      piece.amount -= take;
+      left -= take;
+    }
+    pieces.removeWhere((piece) => piece.amount <= 0);
+    final applied = value - left;
+    amount = amount > applied ? amount - applied : 0;
+  }
+
+  List<String> get notes =>
+      List.unmodifiable([for (final piece in pieces) piece.note]);
 }
 
 List<Debt> debtsOf(Group group) {
   final acc = <String, _Acc>{};
 
-  void add(String from, String to, int amount, String note) {
+  void add(String from, String to, int amount, Expense expense, int count) {
     if (from == to || amount <= 0) return;
     final bucket = acc.putIfAbsent('$from\u0000$to', _Acc.new);
+    final title = expense.note.trim().isEmpty ? 'Трата' : expense.note.trim();
     bucket.amount += amount;
-    bucket.notes.add(note);
+    bucket.pieces.add(
+      _Piece(
+        amount: amount,
+        fullAmount: amount,
+        title: title,
+        fullNote: shareNote(expense, amount, count),
+      ),
+    );
   }
 
   for (final expense in group.expenses) {
@@ -235,17 +279,14 @@ List<Debt> debtsOf(Group group) {
         remainder -= 1;
       }
       if (id == expense.payerId || share <= 0) continue;
-      add(id, expense.payerId, share, shareNote(expense, share, count));
+      add(id, expense.payerId, share, expense, count);
     }
   }
 
   for (final settlement in group.settlements) {
     if (settlement.status != 'confirmed') continue;
-    final bucket = acc['${settlement.fromId}\u0000${settlement.toId}'];
-    if (bucket == null) continue;
-    bucket.amount = bucket.amount > settlement.amount
-        ? bucket.amount - settlement.amount
-        : 0;
+    acc['${settlement.fromId}\u0000${settlement.toId}']
+        ?.consume(settlement.amount);
   }
 
   final seen = <String>{};
@@ -256,18 +297,21 @@ List<Debt> debtsOf(Group group) {
     final to = parts[1];
     final pair = from.compareTo(to) < 0 ? '$from\u0000$to' : '$to\u0000$from';
     if (!seen.add(pair)) continue;
-    final forward = acc['$from\u0000$to']?.amount ?? 0;
-    final back = acc['$to\u0000$from']?.amount ?? 0;
+    final forwardAcc = acc['$from\u0000$to'];
+    final backAcc = acc['$to\u0000$from'];
+    final forward = forwardAcc?.amount ?? 0;
+    final back = backAcc?.amount ?? 0;
     if (forward == back) continue;
+    final winner = forward > back ? forwardAcc! : backAcc!;
     final winnerFrom = forward > back ? from : to;
     final winnerTo = forward > back ? to : from;
+    winner.consume(forward > back ? back : forward);
     debts.add(
       Debt(
         fromId: winnerFrom,
         toId: winnerTo,
-        amount: (forward - back).abs(),
-        notes: List.unmodifiable(
-            acc['$winnerFrom\u0000$winnerTo']?.notes ?? const []),
+        amount: winner.amount,
+        notes: winner.notes,
       ),
     );
   }
