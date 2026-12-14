@@ -2,19 +2,31 @@ import 'dart:convert';
 import 'dart:math';
 
 class Member {
-  const Member({required this.id, required this.name, this.phone = ''});
+  const Member({
+    required this.id,
+    required this.name,
+    this.phone = '',
+    this.bank = '',
+  });
 
   final String id;
   final String name;
   final String phone;
+  final String bank;
 
-  Map<String, Object> toJson() => {'id': id, 'name': name, 'phone': phone};
+  Map<String, Object> toJson() => {
+        'id': id,
+        'name': name,
+        'phone': phone,
+        'bank': bank,
+      };
 
   factory Member.fromJson(Map<String, dynamic> json) {
     return Member(
       id: json['id'] as String,
       name: json['name'] as String,
       phone: json['phone'] as String? ?? '',
+      bank: json['bank'] as String? ?? '',
     );
   }
 }
@@ -103,7 +115,7 @@ class Group {
         settlements = settlements ?? [];
 
   final String id;
-  final String title;
+  String title;
   final List<Member> members;
   final List<Expense> expenses;
   final List<Settlement> settlements;

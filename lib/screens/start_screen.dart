@@ -40,7 +40,7 @@ class StartScreen extends StatelessWidget {
               ),
               const SizedBox(height: 24),
               const Text(
-                'Комнаты',
+                'Группы',
                 style: TextStyle(
                   fontSize: 14,
                   fontWeight: FontWeight.w600,
@@ -53,7 +53,7 @@ class StartScreen extends StatelessWidget {
                     ? const Align(
                         alignment: Alignment.topLeft,
                         child: Text(
-                          'Пока нет комнат',
+                          'Пока нет групп',
                           style: TextStyle(color: muted, height: 1.35),
                         ),
                       )
@@ -83,9 +83,40 @@ class StartScreen extends StatelessWidget {
                                     _subtitle(model, group.id),
                                     style: const TextStyle(color: muted),
                                   ),
-                                  trailing: const Icon(
-                                    Icons.chevron_right,
-                                    color: muted,
+                                  trailing: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      IconButton(
+                                        key: Key('rename-room-${group.id}'),
+                                        tooltip: 'Изменить название',
+                                        visualDensity: VisualDensity.compact,
+                                        onPressed: () => renameGroupTitle(
+                                          context,
+                                          groupId: group.id,
+                                          title: group.title,
+                                        ),
+                                        icon: const Icon(
+                                          Icons.edit_outlined,
+                                          color: muted,
+                                          size: 20,
+                                        ),
+                                      ),
+                                      IconButton(
+                                        key: Key('delete-room-${group.id}'),
+                                        tooltip: 'Удалить группу',
+                                        visualDensity: VisualDensity.compact,
+                                        onPressed: () => _deleteRoom(
+                                          context,
+                                          model,
+                                          group.id,
+                                        ),
+                                        icon: const Icon(
+                                          Icons.close,
+                                          color: muted,
+                                          size: 20,
+                                        ),
+                                      ),
+                                    ],
                                   ),
                                   onTap: () {
                                     Navigator.of(context).push(
@@ -110,7 +141,7 @@ class StartScreen extends StatelessWidget {
                     ),
                   );
                 },
-                child: const Text('Создать комнату'),
+                child: const Text('Создать группу'),
               ),
               const SizedBox(height: 12),
               OutlinedButton(
@@ -131,6 +162,16 @@ class StartScreen extends StatelessWidget {
         ),
       ),
     );
+  }
+
+  Future<void> _deleteRoom(
+    BuildContext context,
+    AppModel model,
+    String groupId,
+  ) async {
+    final accepted = await askToDeleteGroup(context);
+    if (!accepted || !context.mounted) return;
+    await model.deleteGroup(groupId);
   }
 
   String _subtitle(AppModel model, String groupId) {

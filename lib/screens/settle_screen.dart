@@ -100,7 +100,9 @@ class _SettleScreenState extends State<SettleScreen> {
   Widget build(BuildContext context) {
     final group = AppScope.of(context).group(widget.groupId);
     final creditor = group?.nameOf(widget.toId) ?? 'участнику';
-    final phone = group?.member(widget.toId)?.phone.trim() ?? '';
+    final member = group?.member(widget.toId);
+    final phone = member?.phone.trim() ?? '';
+    final bank = member?.bank.trim() ?? '';
     return PorovnuScaffold(
       showBack: true,
       title: settlementTitle(creditor),
@@ -137,30 +139,29 @@ class _SettleScreenState extends State<SettleScreen> {
               style: const TextStyle(color: muted, height: 1.4),
             )
           else
-            Material(
-              color: Colors.white,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(12),
-                side: const BorderSide(color: line),
-              ),
-              child: Padding(
-                padding: const EdgeInsets.only(left: 16),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        phone,
-                        key: const Key('phone'),
-                        style: const TextStyle(fontSize: 18, color: ink),
-                      ),
-                    ),
-                    IconButton(
-                      onPressed: () => _copy(phone, 'Телефон скопирован'),
-                      icon: const Icon(Icons.copy, color: teal),
-                    ),
-                  ],
-                ),
-              ),
+            _CopyValue(
+              valueKey: const Key('phone'),
+              value: phone,
+              onCopy: () => _copy(phone, 'Телефон скопирован'),
+            ),
+          const SizedBox(height: 20),
+          Text(
+            'Банк $creditor',
+            textAlign: TextAlign.center,
+            style: const TextStyle(color: muted),
+          ),
+          const SizedBox(height: 8),
+          if (bank.isEmpty)
+            Text(
+              'У $creditor банк не указан. Пусть этот человек откроет группу под своим именем и впишет свой банк.',
+              textAlign: TextAlign.center,
+              style: const TextStyle(color: muted, height: 1.4),
+            )
+          else
+            _CopyValue(
+              valueKey: const Key('bank'),
+              value: bank,
+              onCopy: () => _copy(bank, 'Банк скопирован'),
             ),
           TextButton(
             onPressed: () => _copy('${widget.amount}', 'Сумма скопирована'),
@@ -168,11 +169,52 @@ class _SettleScreenState extends State<SettleScreen> {
           ),
           const SizedBox(height: 8),
           const Text(
-            'Скопируйте сумму и телефон и переведите деньги в приложении банка. Здесь отмечается только факт перевода.',
+            'Скопируйте сумму, номер и банк и переведите деньги в приложении этого банка. Здесь отмечается только факт перевода.',
             textAlign: TextAlign.center,
             style: TextStyle(color: muted, height: 1.4),
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _CopyValue extends StatelessWidget {
+  const _CopyValue({
+    required this.valueKey,
+    required this.value,
+    required this.onCopy,
+  });
+
+  final Key valueKey;
+  final String value;
+  final VoidCallback onCopy;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: Colors.white,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(12),
+        side: const BorderSide(color: line),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.only(left: 16),
+        child: Row(
+          children: [
+            Expanded(
+              child: Text(
+                value,
+                key: valueKey,
+                style: const TextStyle(fontSize: 18, color: ink),
+              ),
+            ),
+            IconButton(
+              onPressed: onCopy,
+              icon: const Icon(Icons.copy, color: teal),
+            ),
+          ],
+        ),
       ),
     );
   }

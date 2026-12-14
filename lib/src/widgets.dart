@@ -209,3 +209,48 @@ Route<void> openGroup(String groupId, Widget screen) {
     builder: (_) => screen,
   );
 }
+
+Future<bool> askToDeleteGroup(BuildContext context) async {
+  final accepted = await showDialog<bool>(
+    context: context,
+    builder: (context) {
+      return Dialog(
+        backgroundColor: Colors.white,
+        insetPadding: const EdgeInsets.symmetric(horizontal: 28),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 28, 20, 12),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const Text(
+                'Удалить группу?',
+                style: TextStyle(
+                  fontSize: 20,
+                  fontWeight: FontWeight.w700,
+                  color: ink,
+                ),
+              ),
+              const SizedBox(height: 12),
+              const Text(
+                'Группа, траты и долги пропадут с этого устройства.',
+                style: TextStyle(color: muted, height: 1.35),
+              ),
+              const SizedBox(height: 20),
+              FilledButton(
+                onPressed: () => Navigator.pop(context, true),
+                child: const Text('Удалить'),
+              ),
+              TextButton(
+                onPressed: () => Navigator.pop(context, false),
+                child: const Text('Отмена'),
+              ),
+            ],
+          ),
+        ),
+      );
+    },
+  );
+  return accepted == true;
+}

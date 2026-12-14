@@ -109,7 +109,7 @@ class GroupScreen extends StatelessWidget {
             you == null ? 'Имя не выбрано' : 'Вы вошли как ${you.name}',
             style: const TextStyle(color: muted),
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 20),
           Align(
             alignment: Alignment.centerLeft,
             child: TextButton(
@@ -129,12 +129,48 @@ class GroupScreen extends StatelessWidget {
               child: const Text('Войти под другим именем'),
             ),
           ),
+          const SizedBox(height: 20),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton(
+              key: const Key('rename-group'),
+              style: TextButton.styleFrom(
+                padding: EdgeInsets.zero,
+                minimumSize: Size.zero,
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                alignment: Alignment.centerLeft,
+              ),
+              onPressed: () => renameGroupTitle(
+                context,
+                groupId: group.id,
+                title: group.title,
+              ),
+              child: const Text('Изменить название'),
+            ),
+          ),
+          const SizedBox(height: 20),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton(
+              key: const Key('delete-group'),
+              style: TextButton.styleFrom(
+                foregroundColor: debtRed,
+                padding: EdgeInsets.zero,
+                minimumSize: Size.zero,
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                alignment: Alignment.centerLeft,
+              ),
+              onPressed: () => _deleteGroup(context, model, group),
+              child: const Text('Удалить группу'),
+            ),
+          ),
           if (you != null) ...[
             const SizedBox(height: 28),
-            _OwnPhone(
+            _OwnDetails(
               groupId: group.id,
               memberId: you.id,
               phone: you.phone,
+              bank: you.bank,
             ),
           ],
           const SizedBox(height: 32),
@@ -199,9 +235,9 @@ class GroupScreen extends StatelessWidget {
                             fontWeight: FontWeight.w600,
                           ),
                         ),
-                        if (member.phone.trim().isNotEmpty)
+                        if (_contactLine(member).isNotEmpty)
                           Text(
-                            member.phone.trim(),
+                            _contactLine(member),
                             style: const TextStyle(color: muted, fontSize: 13),
                           ),
                       ],
@@ -250,6 +286,23 @@ class GroupScreen extends StatelessWidget {
         ],
       ),
     );
+  }
+
+  Future<void> _deleteGroup(
+    BuildContext context,
+    AppModel model,
+    Group group,
+  ) async {
+    final accepted = await askToDeleteGroup(context);
+    if (!accepted || !context.mounted) return;
+    final error = await model.deleteGroup(group.id);
+    if (!context.mounted) return;
+    if (error.isNotEmpty) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(error)));
+      return;
+    }
+    Navigator.of(context).popUntil((route) => route.isFirst);
   }
 
   Future<void> _removeMember(
@@ -351,39 +404,35 @@ class GroupScreen extends StatelessWidget {
   }
 }
 
-class _OwnPhone extends StatefulWidget {
-  const _OwnPhone({
-    required this.groupId,
-    required this.memberId,
-    required this.phone,
-  });
-
-  final String groupId;
-  final String memberId;
-  final String phone;
-
-  @override
-  State<_OwnPhone> createState() => _OwnPhoneState();
+Future<void> renameGroupTitle(
+  BuildContext context, {
+  required String groupId,
+  required String title,
+}) {
+  return showDialog<void>(
+    context: context,
+    builder: (_) => _RenameDialog(groupId: groupId, initial: title),
+  );
 }
 
-class _OwnPhoneState extends State<_OwnPhone> {
+class _RenameDialog extends StatefulWidget {
+  const _RenameDialog({required this.groupId, required this.initial});
+
+  final String groupId;
+  final String initial;
+
+  @override
+  State<_RenameDialog> createState() => _RenameDialogState();
+}
+
+class _RenameDialogState extends State<_RenameDialog> {
   late final TextEditingController _controller;
+  var _error = '';
 
   @override
   void initState() {
     super.initState();
-    _controller = TextEditingController(text: widget.phone);
-  }
-
-  @override
-  void didUpdateWidget(_OwnPhone oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    final switched = oldWidget.memberId != widget.memberId;
-    final savedElsewhere =
-        oldWidget.phone != widget.phone && _controller.text == oldWidget.phone;
-    if (switched || savedElsewhere) {
-      _controller.text = widget.phone;
-    }
+    _controller = TextEditingController(text: widget.initial);
   }
 
   @override
@@ -392,10 +441,153 @@ class _OwnPhoneState extends State<_OwnPhone> {
     super.dispose();
   }
 
-  Future<void> _save() async {
-    final next = _controller.text.trim();
+  @override
+  Widget build(BuildContext context) {
+    return Dialog(
+      backgroundColor: Colors.white,
+      insetPadding: const EdgeInsets.symmetric(horizontal: 28),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(20, 28, 20, 12),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const Text(
+              'Название группы',
+              style: TextStyle(
+                fontSize: 20,
+                fontWeight: FontWeight.w700,
+                color: ink,
+              ),
+            ),
+            const SizedBox(height: 16),
+            TextField(
+              key: const Key('rename-title'),
+              controller: _controller,
+              textCapitalization: TextCapitalization.sentences,
+              decoration: porovnuInput(
+                hint: 'Квартира 12',
+                error: _error.isEmpty ? null : _error,
+              ),
+            ),
+            const SizedBox(height: 20),
+            FilledButton(
+              onPressed: () async {
+                final message = await AppScope.of(context).renameGroup(
+                  widget.groupId,
+                  _controller.text,
+                );
+                if (!mounted) return;
+                if (message.isEmpty) {
+                  Navigator.pop(context);
+                  return;
+                }
+                setState(() => _error = message);
+              },
+              child: const Text('Сохранить'),
+            ),
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Отмена'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+String _contactLine(Member member) {
+  final phone = member.phone.trim();
+  final bank = member.bank.trim();
+  if (phone.isEmpty) return bank;
+  if (bank.isEmpty) return phone;
+  return '$phone · $bank';
+}
+
+class _OwnDetails extends StatefulWidget {
+  const _OwnDetails({
+    required this.groupId,
+    required this.memberId,
+    required this.phone,
+    required this.bank,
+  });
+
+  final String groupId;
+  final String memberId;
+  final String phone;
+  final String bank;
+
+  @override
+  State<_OwnDetails> createState() => _OwnDetailsState();
+}
+
+class _OwnDetailsState extends State<_OwnDetails> {
+  late final TextEditingController _phone;
+  late final TextEditingController _bank;
+
+  @override
+  void initState() {
+    super.initState();
+    _phone = TextEditingController(text: widget.phone);
+    _bank = TextEditingController(text: widget.bank);
+  }
+
+  @override
+  void didUpdateWidget(_OwnDetails oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final switched = oldWidget.memberId != widget.memberId;
+    if (switched) {
+      final phoneDraft = _phone.text.trim();
+      final bankDraft = _bank.text.trim();
+      final phoneChanged = phoneDraft != oldWidget.phone.trim();
+      final bankChanged = bankDraft != oldWidget.bank.trim();
+      if (phoneChanged || bankChanged) {
+        final groupId = oldWidget.groupId;
+        final memberId = oldWidget.memberId;
+        WidgetsBinding.instance.addPostFrameCallback((_) async {
+          if (!mounted) return;
+          final model = AppScope.of(context);
+          if (phoneChanged) {
+            await model.setPhone(groupId, memberId, phoneDraft);
+          }
+          if (!mounted) return;
+          if (bankChanged) {
+            await model.setBank(groupId, memberId, bankDraft);
+          }
+        });
+      }
+      _phone.text = widget.phone;
+      _bank.text = widget.bank;
+      return;
+    }
+    final phoneSavedElsewhere = oldWidget.phone != widget.phone &&
+        _phone.text == oldWidget.phone;
+    if (phoneSavedElsewhere) _phone.text = widget.phone;
+    final bankSavedElsewhere =
+        oldWidget.bank != widget.bank && _bank.text == oldWidget.bank;
+    if (bankSavedElsewhere) _bank.text = widget.bank;
+  }
+
+  @override
+  void dispose() {
+    _phone.dispose();
+    _bank.dispose();
+    super.dispose();
+  }
+
+  Future<void> _savePhone() async {
+    final next = _phone.text.trim();
     if (next == widget.phone.trim()) return;
-    await AppScope.of(context).setPhone(widget.groupId, widget.memberId, next);
+    await AppScope.of(context)
+        .setPhone(widget.groupId, widget.memberId, next);
+  }
+
+  Future<void> _saveBank() async {
+    final next = _bank.text.trim();
+    if (next == widget.bank.trim()) return;
+    await AppScope.of(context).setBank(widget.groupId, widget.memberId, next);
   }
 
   @override
@@ -406,16 +598,29 @@ class _OwnPhoneState extends State<_OwnPhone> {
         const FieldLabel('Ваш номер для переводов'),
         TextField(
           key: const Key('my-phone'),
-          controller: _controller,
+          controller: _phone,
           keyboardType: TextInputType.phone,
-          textInputAction: TextInputAction.done,
+          textInputAction: TextInputAction.next,
           decoration: porovnuInput(hint: '+7 900 123-45-67'),
-          onSubmitted: (_) => _save(),
-          onTapOutside: (_) => _save(),
+          onChanged: (_) => _savePhone(),
+          onSubmitted: (_) => _savePhone(),
+          onTapOutside: (_) => _savePhone(),
+        ),
+        const SizedBox(height: 16),
+        const FieldLabel('Ваш банк'),
+        TextField(
+          key: const Key('my-bank'),
+          controller: _bank,
+          textCapitalization: TextCapitalization.words,
+          textInputAction: TextInputAction.done,
+          decoration: porovnuInput(hint: 'Сбербанк'),
+          onChanged: (_) => _saveBank(),
+          onSubmitted: (_) => _saveBank(),
+          onTapOutside: (_) => _saveBank(),
         ),
         const SizedBox(height: 8),
         const Text(
-          'Номер виден только тому, кто переводит деньги вам.',
+          'Номер и банк видны тому, кто переводит деньги вам.',
           style: TextStyle(color: muted, height: 1.35),
         ),
       ],
@@ -492,10 +697,35 @@ class _ExpenseCategoriesState extends State<_ExpenseCategories> {
                 if (!_open.add(key)) _open.remove(key);
               });
             },
+            onOpen: (expense) {
+              Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => ExpenseScreen(
+                    groupId: group.id,
+                    expenseId: expense.id,
+                  ),
+                ),
+              );
+            },
+            onDelete: (expense) => _deleteListedExpense(
+              context,
+              group.id,
+              expense.id,
+            ),
           ),
       ],
     );
   }
+}
+
+Future<void> _deleteListedExpense(
+  BuildContext context,
+  String groupId,
+  String expenseId,
+) async {
+  final accepted = await confirmDeleteExpense(context);
+  if (!accepted || !context.mounted) return;
+  await AppScope.of(context).deleteExpense(groupId, expenseId);
 }
 
 class _CategoryCard extends StatelessWidget {
@@ -504,12 +734,16 @@ class _CategoryCard extends StatelessWidget {
     required this.open,
     required this.payerName,
     required this.onTap,
+    required this.onOpen,
+    required this.onDelete,
   });
 
   final _ExpenseCategory category;
   final bool open;
   final String Function(String id) payerName;
   final VoidCallback onTap;
+  final ValueChanged<Expense> onOpen;
+  final ValueChanged<Expense> onDelete;
 
   @override
   Widget build(BuildContext context) {
@@ -565,21 +799,32 @@ class _CategoryCard extends StatelessWidget {
             ),
             if (open)
               for (final expense in category.expenses)
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          '${payerName(expense.payerId)} · сегодня',
-                          style: const TextStyle(color: muted, fontSize: 13),
+                InkWell(
+                  key: Key('expense-${expense.id}'),
+                  onTap: () => onOpen(expense),
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 0, 4, 4),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            '${payerName(expense.payerId)} · сегодня',
+                            style: const TextStyle(color: muted, fontSize: 13),
+                          ),
                         ),
-                      ),
-                      Text(
-                        formatRub(expense.amount),
-                        style: const TextStyle(fontWeight: FontWeight.w600),
-                      ),
-                    ],
+                        Text(
+                          formatRub(expense.amount),
+                          style: const TextStyle(fontWeight: FontWeight.w600),
+                        ),
+                        IconButton(
+                          key: Key('delete-expense-${expense.id}'),
+                          tooltip: 'Удалить трату',
+                          visualDensity: VisualDensity.compact,
+                          onPressed: () => onDelete(expense),
+                          icon: const Icon(Icons.close, color: muted, size: 18),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
           ],

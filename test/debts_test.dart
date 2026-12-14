@@ -1,8 +1,10 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:porovnu/src/data.dart';
 import 'package:porovnu/src/model.dart';
+import 'package:porovnu/src/platform_repository.dart';
 import 'package:porovnu/src/repository.dart';
 
 Group demo() {
@@ -198,5 +200,111 @@ void main() {
     expect(debtsOf(left).single.amount, 600);
     expect(debtsOf(left).single.fromId, anya.id);
     expect(debtsOf(left).single.toId, ivan.id);
+  });
+
+  test('ошибочная трата меняется и удаляется, баланс пересчитывается', () async {
+    final model = await AppModel.open(MemoryRepository());
+    final group = await model.createGroup(
+      title: 'Квартира 12',
+      yourName: 'Аня',
+      neighborsRaw: 'Иван, Маша',
+    );
+    final ivan = group.members.firstWhere((member) => member.name == 'Иван');
+    final anya = group.members.firstWhere((member) => member.name == 'Аня');
+    final ids = group.members.map((member) => member.id).toSet();
+    expect(
+      await model.addExpense(
+        groupId: group.id,
+        amountRaw: '1200',
+        note: 'Продукты',
+        payerId: ivan.id,
+        memberIds: ids,
+      ),
+      isEmpty,
+    );
+    expect(
+      debtsOf(model.group(group.id)!).map((debt) => debt.amount),
+      [400, 400],
+    );
+
+    final expenseId = model.group(group.id)!.expenses.single.id;
+    expect(
+      await model.updateExpense(
+        groupId: group.id,
+        expenseId: expenseId,
+        amountRaw: '600',
+        note: 'Продукты',
+        payerId: ivan.id,
+        memberIds: ids,
+      ),
+      isEmpty,
+    );
+    expect(
+      debtsOf(model.group(group.id)!).map((debt) => debt.amount),
+      [200, 200],
+    );
+
+    final anyaDebt = debtsOf(model.group(group.id)!)
+        .firstWhere((debt) => debt.fromId == anya.id);
+    await model.markTransfer(group.id, anyaDebt);
+    expect(model.group(group.id)!.settlements.single.isPending, isTrue);
+    expect(await model.deleteExpense(group.id, expenseId), isEmpty);
+    expect(model.group(group.id)!.expenses, isEmpty);
+    expect(model.group(group.id)!.settlements, isEmpty);
+    expect(debtsOf(model.group(group.id)!), isEmpty);
+  });
+
+  test('номер и банк пишутся по отдельности и переживают сохранение', () async {
+    final model = await AppModel.open(MemoryRepository());
+    final group = await model.createGroup(
+      title: 'Квартира 12',
+      yourName: 'Аня',
+      neighborsRaw: 'Иван',
+    );
+    final anya = group.members.firstWhere((member) => member.name == 'Аня');
+    await model.setPhone(group.id, anya.id, '+7 900 111-22-33');
+    await model.setBank(group.id, anya.id, 'Сбербанк');
+    await model.setPhone(group.id, anya.id, '+7 900 000-00-01');
+    final member = model.group(group.id)!.member(anya.id)!;
+    expect(member.phone, '+7 900 000-00-01');
+    expect(member.bank, 'Сбербанк');
+
+    final restored = Snapshot.decode(jsonEncode(model.snapshot.toJson()));
+    expect(restored.find(group.id)!.member(anya.id)!.bank, 'Сбербанк');
+    expect(restored.find(group.id)!.member(anya.id)!.phone, '+7 900 000-00-01');
+  });
+
+  test('группу можно переименовать и удалить', () async {
+    final model = await AppModel.open(MemoryRepository());
+    final group = await model.createGroup(
+      title: 'Квартира 12',
+      yourName: 'Аня',
+      neighborsRaw: 'Иван',
+    );
+    expect(await model.renameGroup(group.id, '   '), 'Укажите название.');
+    expect(model.group(group.id)!.title, 'Квартира 12');
+    expect(await model.renameGroup(group.id, 'Дом'), isEmpty);
+    expect(model.group(group.id)!.title, 'Дом');
+    expect(await model.deleteGroup(group.id), isEmpty);
+    expect(model.group(group.id), isNull);
+    expect(model.snapshot.groups, isEmpty);
+    expect(model.youId(group.id), isNull);
+  });
+
+  test('файл хранит группу после нового открытия', () async {
+    final dir = Directory.systemTemp.createTempSync('porovnu');
+    addTearDown(() {
+      if (dir.existsSync()) dir.deleteSync(recursive: true);
+    });
+    final file = File('${dir.path}${Platform.pathSeparator}store.json');
+    final model = await AppModel.open(FileRepository(file));
+    final group = await model.createGroup(
+      title: 'Квартира 12',
+      yourName: 'Аня',
+      neighborsRaw: 'Иван',
+    );
+    final again = await AppModel.open(FileRepository(file));
+    expect(again.group(group.id)?.title, 'Квартира 12');
+    expect(again.snapshot.groups, hasLength(1));
   });
 }

@@ -91,15 +91,89 @@ class AppModel extends ChangeNotifier {
   }) async {
     final group = snapshot.find(groupId);
     if (group == null) return 'Группа не найдена.';
+    final draft = _expenseDraft(
+      group: group,
+      id: nextId('e'),
+      amountRaw: amountRaw,
+      note: note,
+      payerId: payerId,
+      memberIds: memberIds,
+    );
+    if (draft.expense == null) return draft.error;
+    group.expenses.add(draft.expense!);
+    await _persist();
+    return '';
+  }
+
+  /// Пустая строка — трата заменена, баланс пересчитан.
+  Future<String> updateExpense({
+    required String groupId,
+    required String expenseId,
+    required String amountRaw,
+    required String note,
+    required String payerId,
+    required Set<String> memberIds,
+  }) async {
+    final group = snapshot.find(groupId);
+    if (group == null) return 'Группа не найдена.';
+    final index = group.expenses.indexWhere((item) => item.id == expenseId);
+    if (index < 0) return 'Трата не найдена.';
+    final draft = _expenseDraft(
+      group: group,
+      id: expenseId,
+      amountRaw: amountRaw,
+      note: note,
+      payerId: payerId,
+      memberIds: memberIds,
+    );
+    if (draft.expense == null) return draft.error;
+    group.expenses[index] = draft.expense!;
+    _dropStalePending(group);
+    await _persist();
+    return '';
+  }
+
+  /// Пустая строка — трата удалена, баланс пересчитан.
+  Future<String> deleteExpense(String groupId, String expenseId) async {
+    final group = snapshot.find(groupId);
+    if (group == null) return 'Группа не найдена.';
+    final before = group.expenses.length;
+    group.expenses.removeWhere((item) => item.id == expenseId);
+    if (group.expenses.length == before) return 'Трата не найдена.';
+    _dropStalePending(group);
+    await _persist();
+    return '';
+  }
+
+  ({String error, Expense? expense}) _expenseDraft({
+    required Group group,
+    required String id,
+    required String amountRaw,
+    required String note,
+    required String payerId,
+    required Set<String> memberIds,
+  }) {
     final amount = int.tryParse(amountRaw.trim());
-    if (amount == null || amount <= 0) return 'Укажите сумму больше нуля.';
-    if (amount > 10000000) return 'Сумма слишком большая.';
-    if (!splitMakesSense(memberIds, payerId)) {
-      return 'Отметьте человека, с которым делится сумма. Одна только отметка плательщика долг не создаёт.';
+    if (amount == null || amount <= 0) {
+      return (error: 'Укажите сумму больше нуля.', expense: null);
     }
-    group.expenses.add(
-      Expense(
-        id: nextId('e'),
+    if (amount > 10000000) {
+      return (error: 'Сумма слишком большая.', expense: null);
+    }
+    if (group.member(payerId) == null) {
+      return (error: 'Плательщик не найден.', expense: null);
+    }
+    if (!splitMakesSense(memberIds, payerId)) {
+      return (
+        error:
+            'Отметьте человека, с которым делится сумма. Одна только отметка плательщика долг не создаёт.',
+        expense: null,
+      );
+    }
+    return (
+      error: '',
+      expense: Expense(
+        id: id,
         amount: amount,
         note: note.trim(),
         payerId: payerId,
@@ -109,8 +183,22 @@ class AppModel extends ChangeNotifier {
         ],
       ),
     );
-    await _persist();
-    return '';
+  }
+
+  /// Отметка «я перевёл» держится, только если долг той же пары и той же суммы ещё есть.
+  void _dropStalePending(Group group) {
+    final debts = debtsOf(group);
+    group.settlements.removeWhere((item) {
+      if (!item.isPending) return false;
+      for (final debt in debts) {
+        if (debt.fromId == item.fromId &&
+            debt.toId == item.toId &&
+            debt.amount == item.amount) {
+          return false;
+        }
+      }
+      return true;
+    });
   }
 
   Future<String> markTransfer(String groupId, Debt debt) async {
@@ -210,14 +298,54 @@ class AppModel extends ChangeNotifier {
     return '';
   }
 
-  Future<void> setPhone(String groupId, String memberId, String phone) async {
+  /// Пустая строка — название записано.
+  Future<String> renameGroup(String groupId, String title) async {
+    final group = snapshot.find(groupId);
+    if (group == null) return 'Группа не найдена.';
+    final next = title.trim();
+    if (next.isEmpty) return 'Укажите название.';
+    if (next.length > 60) return 'Название не длиннее 60 символов.';
+    group.title = next;
+    await _persist();
+    return '';
+  }
+
+  /// Пустая строка — группа удалена с этого устройства.
+  Future<String> deleteGroup(String groupId) async {
+    final code = groupId.toUpperCase();
+    final before = snapshot.groups.length;
+    snapshot.groups.removeWhere((item) => item.id == code);
+    if (snapshot.groups.length == before) return 'Группа не найдена.';
+    snapshot.you.remove(code);
+    await _persist();
+    return '';
+  }
+
+  Future<void> setPhone(String groupId, String memberId, String phone) {
+    return _setContact(groupId, memberId, phone: phone);
+  }
+
+  Future<void> setBank(String groupId, String memberId, String bank) {
+    return _setContact(groupId, memberId, bank: bank);
+  }
+
+  Future<void> _setContact(
+    String groupId,
+    String memberId, {
+    String? phone,
+    String? bank,
+  }) async {
     final group = snapshot.find(groupId);
     final member = group?.member(memberId);
     if (group == null || member == null) return;
     final index = group.members.indexWhere((item) => item.id == memberId);
     if (index < 0) return;
-    group.members[index] =
-        Member(id: member.id, name: member.name, phone: phone.trim());
+    group.members[index] = Member(
+      id: member.id,
+      name: member.name,
+      phone: phone?.trim() ?? member.phone,
+      bank: bank?.trim() ?? member.bank,
+    );
     await _persist();
   }
 }
